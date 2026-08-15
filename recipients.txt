@@ -1,0 +1,5 @@
+# 收件人列表文件（每行一个邮箱，支持逗号分隔，# 开头为注释）
+# 在 Markdown front matter 中用 recipientsFile: recipients.txt 引用
+friend1@example.com
+friend2@example.com
+friend3@example.com, friend4@example.com

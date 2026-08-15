@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <title>{{subject}}</title>
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings>
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <![endif]-->
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #eef0f4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrapper {
+      width: 100%;
+      table-layout: fixed;
+      background-color: #eef0f4;
+      padding: 48px 0;
+    }
+    .container {
+      width: 620px;
+      max-width: 620px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      border-radius: 10px;
+      border: 1px solid #dfe3ea;
+      box-shadow: 0 2px 8px rgba(23, 35, 61, 0.05), 0 12px 32px rgba(23, 35, 61, 0.08);
+    }
+
+    /* 正文区：直接从内容开始 */
+    .content {
+      padding: 52px 52px 8px;
+      font-size: 15px;
+      line-height: 1.9;
+      color: #353c4a;
+    }
+    .content h1, .content h2, .content h3 {
+      color: #1c2c4f;
+      line-height: 1.45;
+      font-weight: 600;
+      margin: 32px 0 14px;
+    }
+    .content h1 { font-size: 20px; }
+    .content h2 { font-size: 17px; padding-bottom: 8px; border-bottom: 1px solid #e6eaf1; }
+    .content h3 { font-size: 15.5px; }
+    .content h1:first-child, .content h2:first-child, .content h3:first-child { margin-top: 0; }
+    .content p { margin: 0 0 18px; }
+    .content a { color: #2b4a7d; text-decoration: none; border-bottom: 1px solid #c8d4e6; }
+    .content a:hover { color: #1c2c4f; }
+    .content strong { color: #1c2c4f; font-weight: 600; }
+    .content ul, .content ol { margin: 0 0 18px; padding-left: 22px; }
+    .content li { margin-bottom: 7px; }
+    .content ul li::marker { color: #8ea2c4; }
+    .content blockquote {
+      margin: 20px 0 22px;
+      padding: 4px 0 4px 18px;
+      border-left: 3px solid #1c2c4f;
+      color: #67748c;
+      font-size: 14.5px;
+      line-height: 1.85;
+    }
+    .content blockquote p { margin: 0 0 8px; }
+    .content blockquote p:last-child { margin-bottom: 0; }
+    .content code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 13px;
+      background: #eef1f6;
+      color: #9d3a52;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .content pre {
+      background: #1c2333;
+      color: #d5dae6;
+      padding: 18px 20px;
+      border-radius: 8px;
+      overflow-x: auto;
+      margin: 0 0 20px;
+      font-size: 13px;
+      line-height: 1.65;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+    .content pre code { background: transparent; color: inherit; padding: 0; }
+    .content img { max-width: 100%; border-radius: 8px; }
+    .content hr { border: none; border-top: 1px solid #e6eaf1; margin: 30px 0; }
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 20px;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+    .content th {
+      background: #f2f5fa;
+      color: #1c2c4f;
+      font-weight: 600;
+      text-align: left;
+      padding: 11px 14px;
+      border-bottom: 2px solid #1c2c4f;
+    }
+    .content td {
+      padding: 11px 14px;
+      border-bottom: 1px solid #edf0f5;
+    }
+    .content tr:last-child td { border-bottom: none; }
+
+    /* 署名：分隔线用深蓝 */
+    .sig-divider {
+      padding: 34px 52px 0;
+    }
+    .sig-divider table { width: 100%; border-collapse: collapse; }
+    .sig-divider td { border-top: 1px solid #1c2c4f; }
+
+    .signature {
+      padding: 24px 52px 52px;
+    }
+    .sig-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1c2c4f;
+      letter-spacing: 0.02em;
+    }
+    .sig-title {
+      margin-top: 4px;
+      font-size: 12.5px;
+      color: #8a94a8;
+      letter-spacing: 0.03em;
+    }
+    .sig-links {
+      margin-top: 10px;
+      font-size: 12.5px;
+    }
+    .sig-links a {
+      color: #8a94a8;
+      text-decoration: none;
+      letter-spacing: 0.02em;
+    }
+    .sig-links a:hover { color: #2b4a7d; }
+
+    @media only screen and (max-width: 620px) {
+      .container { width: 100% !important; border-radius: 0 !important; }
+      .content, .sig-divider, .signature { padding-left: 30px !important; padding-right: 30px !important; }
+      .content { padding-top: 36px !important; }
+      .signature { padding-bottom: 40px !important; }
+    }
+  </style>
+</head>
+<body>
+  <table role="presentation" class="wrapper" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr>
+      <td align="center">
+        <table role="presentation" class="container" width="620" cellpadding="0" cellspacing="0" border="0">
+
+          <!-- 正文区：直接开始 -->
+          <tr>
+            <td class="content" style="padding:52px 52px 8px;font-size:15px;line-height:1.9;color:#353c4a;">
+              {{content}}
+            </td>
+          </tr>
+
+          <!-- 署名分隔线（深蓝） -->
+          <tr>
+            <td class="sig-divider" style="padding:34px 52px 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td style="border-top:1px solid #1c2c4f;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- 署名区 -->
+          <tr>
+            <td class="signature" style="padding:24px 52px 52px;">
+              {{signatureBlock}}
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

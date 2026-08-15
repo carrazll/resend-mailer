@@ -1,0 +1,34 @@
+{
+  "name": "resend-mailer",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "用 Markdown（含 YAML front matter）通过 Resend 发送个人邮件，支持多模板、批量发送与收件人列表",
+  "license": "MIT",
+  "author": "resend-mailer contributors",
+  "keywords": [
+    "resend",
+    "email",
+    "markdown",
+    "mailer",
+    "cli"
+  ],
+  "bin": {
+    "send-email": "./bin/send-email.js"
+  },
+  "scripts": {
+    "send": "node bin/send-email.js",
+    "preview": "node bin/send-email.js --preview",
+    "group": "node bin/send-email.js --group",
+    "templates": "node bin/send-email.js --templates",
+    "usage": "node bin/send-email.js --help"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "gray-matter": "^4.0.3",
+    "marked": "^12.0.2",
+    "resend": "^4.0.0"
+  }
+}
