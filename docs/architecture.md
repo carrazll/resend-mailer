@@ -1,162 +1,96 @@
 # 程序工作原理
 
-本文档解读 `send-email.js` 的内部实现，帮助你理解它是如何把一份 Markdown 变成一封邮件并发送出去的。
-
----
+本文档解读 resend-mailer 的架构与核心流程，帮助你理解一份 Markdown 如何变成一封邮件发送出去。
 
 ## 1. 整体架构
 
-程序是一个**模块化 CLI 工具**，入口在 `bin/send-email.js`，核心逻辑拆分到 `lib/` 目录，没有框架，纯函数式流程。依赖四个库：
+项目是**命令行（CLI）与 Web 可视化界面双入口**的工具，两者共享同一套核心逻辑（`lib/` 目录）。
 
-| 库 | 作用 |
+```
+┌─────────────────┐        ┌──────────────────────────────┐
+│  bin/send-email │        │  server.js + public/（Vue）   │
+│  （命令行入口）  │        │  （Web 界面）                 │
+└────────┬────────┘        └──────────────┬───────────────┘
+         │                                │
+         └────────────┬───────────────────┘
+                      ▼
+            ┌──────────────────┐
+            │  lib/ 核心模块    │
+            │  config/markdown  │
+            │  template/recipients│
+            │  builder/mailer/storage│
+            └────────┬─────────┘
+                     ▼
+              ┌─────────────┐
+              │ Resend API  │
+              └─────────────┘
+```
+
+### 模块职责
+
+| 模块 | 职责 |
 |------|------|
-| `gray-matter` | 解析 Markdown 顶部的 YAML front matter |
-| `marked` | 把 Markdown 正文转成 HTML |
-| `resend` | Resend 官方 SDK，负责真正的发信 |
-| `dotenv` | 读取 `.env` 里的 `RESEND_API_KEY` |
+| `lib/config.js` | 路径常量、`.env` 加载、命令行参数解析、帮助文本 |
+| `lib/markdown.js` | front matter 解析（gray-matter）、Markdown 转 HTML（marked） |
+| `lib/template.js` | 模板列表、缓存读取、占位符填充、署名块生成 |
+| `lib/recipients.js` | 收件人数组化、列表文件读取、to/bcc 收集去重 |
+| `lib/builder.js` | 邮件构建（解析+渲染+构造 payload），CLI 与 Web 共用 |
+| `lib/mailer.js` | 发送（单封 send / 批量 batch）、from 构造、tags 规范化 |
+| `lib/storage.js` | 邮件文件读写（content 目录） |
+| `lib/validation.js` | 统一输入验证（邮箱格式、主题、文件名安全、XSS 清洗） |
 
-```
-┌─────────────┐   ┌──────────────┐   ┌─────────────┐   ┌──────────┐
-│ content/*.md │ → │ gray-matter  │ → │   marked    │ → │  Resend  │
-│ (邮件源文件)  │   │ (拆配置+正文) │   │ (正文→HTML) │   │ (发送)   │
-└─────────────┘   └──────────────┘   └─────────────┘   └──────────┘
-                                        ↑
-                              ┌──────────────────┐
-                              │ templates/*.html │
-                              │ (HTML 邮件模板)   │
-                              └──────────────────┘
-```
+依赖：`resend`（SDK 6.x）、`marked`、`gray-matter`、`dotenv`、`express`（Web）。
 
 ## 2. 数据流
 
-一封邮件的完整生命周期：
+一封邮件的生命周期：
 
 ```
-Markdown 文件
-    │
-    │  ① matter() 解析
+Markdown 文件（含 front matter）
+    │  ① matter() 拆配置与正文
     ▼
-front matter (配置)  +  正文 (Markdown)
-    │                      │
-    │                      │  ② marked.parse() 转换
-    │                      ▼
-    │                  正文 HTML
-    │                      │
-    └──────────┬───────────┘
-               │  ③ fillTemplate() 填充模板
-               ▼
-         完整邮件 HTML
-               │
-               │  ④ resend.emails.send()
-               ▼
-          Resend 服务器 → 收件人邮箱
+front matter（to/cc/bcc/subject/from/署名/...）+ 正文 Markdown
+    │  ② marked.parse() 正文转 HTML
+    ▼
+正文 HTML + 模板（assets/templates/）
+    │  ③ fillTemplate() 填充占位符
+    ▼
+完整邮件 HTML（或托管模板 template: { id, variables }）
+    │  ④ buildEmail() 组装 payload
+    ▼
+payload（from/to/cc/bcc/replyTo/subject/html|template/tags/attachments/headers）
+    │  ⑤ sendEmail() / sendBatch() 调用 Resend
+    ▼
+Resend 服务器 → 收件人邮件服务器 → 收件人
 ```
 
-## 3. 核心处理流程
+## 3. 核心流程（buildEmail）
 
-主函数 `main()` 的执行顺序：
+`lib/builder.js` 的 `buildEmail(raw, opts)` 是核心，CLI 与 Web 都调用它：
 
-### 步骤一：解析命令行参数
+1. **解析**：`matter(raw)` 拆出 front matter 配置与正文
+2. **send 开关**：`send: false` 时发送模式跳过，预览仍渲染
+3. **配置合并**：front matter 直接取值，缺省用默认（如 `template: personal`）
+4. **收件人**：`to`（明发）+ `bcc`（密送，含 `recipientsFile` 合并去重）
+5. **渲染**：正文转 HTML + 填充模板（或用托管模板 `templateId`，二者互斥）
+6. **幂等 key**：`front.key` 优先，否则基于内容哈希自动生成
+7. **构造 payload**：标准邮件字段（from/to/cc/bcc/replyTo/subject/html|template/scheduledAt/tags/attachments/headers）
 
-```js
-const argv = process.argv.slice(2);
-const PREVIEW = argv.includes('--preview');   // 只渲染不发送
-const GROUP = argv.includes('--group');        // 强制群发
-// --to 覆盖收件人；其余非 - 开头参数视为 .md 文件路径
-```
+## 4. 发送方式（标准邮件头）
 
-### 步骤二：收集邮件文件
+遵循标准邮件头，收件人字段三种：
 
-`collectMdFiles(files)` 决定要处理哪些 Markdown：
+| 字段 | 语义 | 互见 |
+|------|------|:---:|
+| `to` | 明发 | 是 |
+| `cc` | 抄送 | 是 |
+| `bcc` | 密送（专业群发） | 否 |
 
-- 若命令行指定了 `.md` 文件 → 用指定的
-- 否则 → 扫描 `content/` 目录下所有 `.md`
+发送动作两种：
+- **单封发送**：`resend.emails.send(payload, { idempotencyKey })`，一次调用
+- **批量发送**：`resend.batch.send(payloads, { idempotencyKey })`，≤100 封独立邮件，不支持附件
 
-### 步骤三：逐封处理（核心循环）
-
-对每个 Markdown 文件调用 `sendOne()`：
-
-```js
-for (const f of mdFiles) {
-  const r = await sendOne(f, { preview, cliTo, group });
-  // 根据 r.status 打印结果：skipped / preview / ok / error
-}
-```
-
-每封邮件独立处理，**互不影响**——一封失败不会中断后续发送。
-
-## 4. sendOne() 详解
-
-这是最核心的函数，负责把单个 Markdown 变成邮件并发出：
-
-### 4.1 解析
-
-```js
-const { data: front, content } = matter(raw);
-```
-
-- `front`：front matter 里的配置对象（to、subject、from…）
-- `content`：去掉头部后的正文 Markdown
-
-### 4.2 send 开关判断
-
-```js
-if (front.send === false && !preview) {
-  return { status: 'skipped', reason: 'send: false' };
-}
-```
-
-`send: false` 的邮件在**发送模式**下跳过；**预览模式**仍渲染（方便查看草稿效果）。
-
-### 4.3 配置合并
-
-所有配置直接取自 front matter，缺省时用内置默认值：
-
-```js
-const subject = front.subject ?? front.title ?? '无主题';
-const fromName = front.fromName ?? '发件人';
-const senderEmail = front.from;   // 必填，缺失则报错
-const templateName = front.template ?? 'personal';
-const groupSend = group || front.group === true;
-```
-
-### 4.4 收件人收集与去重
-
-```js
-const set = new Set(toArray(front.to));          // front matter 的 to
-if (front.recipientsFile) {
-  (await readRecipientsFile(...)).forEach(x => set.add(x));  // 列表文件
-}
-to = [...set];                                    // Set 自动去重
-```
-
-`to` 支持：单个邮箱、逗号分隔、YAML 数组、收件人列表文件，全部合并去重。
-
-### 4.5 渲染模板
-
-```js
-const html = fillTemplate(template, { subject, date, content, signatureBlock });
-```
-
-`fillTemplate()` 用正则 `/\{\{(\w+)\}\}/g` 把模板里的 `{{占位符}}` 替换成实际值。模板缓存到 `Map`，避免批量发送时重复读盘。
-
-### 4.6 发送策略（关键）
-
-```js
-const groups = groupSend ? [to] : to.map(x => [x]);
-for (const g of groups) {
-  await resend.emails.send({ to: g, ... });
-}
-```
-
-这是"逐一发送 vs 群发"的实现核心：
-
-- **默认（逐一发送）**：`to.map(x => [x])` 把收件人列表拆成 `[[a],[b],[c]]`，循环发送 3 次，每次 `to` 只含一个人 → 收件人互不可见
-- **群发（group: true）**：`[to]` 只发 1 次，`to` 是完整列表 → 收件人互见
-
-单个收件人发送失败**不会中断**，结果分别记入 `sent[]` 和 `failed[]`，最后汇总。
-
-## 5. 关键设计点
+## 5. 关键设计
 
 ### 5.1 配置优先级
 
@@ -164,66 +98,43 @@ for (const g of groups) {
 front matter  >  内置默认值
 ```
 
-唯一的例外是 `RESEND_API_KEY`，只能通过 `.env`（安全考虑，密钥不写进内容文件）。
+唯一例外：`RESEND_API_KEY` 只能通过 `.env`（密钥不写入内容文件）。
 
-### 5.2 模板缓存
+### 5.2 幂等性
 
-```js
-const templateCache = new Map();
-```
+不写 `key` 时，基于邮件内容哈希自动生成稳定 key（`auto/<哈希>`）。同一内容 24 小时内重试不重复发送；内容变化则 key 变化。
 
-批量发送多封邮件时，模板文件只读取一次，后续从内存缓存取，减少磁盘 IO。
+### 5.3 访问模式与安全
 
-### 5.3 显示名防重复包装
+- **本地模式**（默认）：绑定 `127.0.0.1`，仅本机可访问
+- **局域网模式**：`HOST=0.0.0.0` + `ACCESS_TOKEN`，访问令牌存 **HttpOnly Cookie**（不出现在 URL），`/api/login` 校验后种 Cookie，后续请求自动携带
+- 不鼓励公网部署（需认证/HTTPS/限流，本项目不做）
 
-```js
-const fromHeader = /<[^>]+>/.test(senderEmail)
-  ? senderEmail                          // 已含 "名称 <邮箱>"，直接用
-  : `${fromName} <${senderEmail}>`;      // 否则包装
-```
+### 5.4 API 能力校验
 
-若 front matter 的 `from` 已写成 `张三 <you@example.com>`，不再重复包装成 `发件人 <张三 <...>>`。
-
-### 5.4 错误隔离
-
-两层隔离：
-- **文件级**：某封邮件的 md 解析失败，`try/catch` 捕获后继续处理下一封
-- **收件人级**：逐一发送时某个收件人失败，记入 `failed[]`，继续发其他人
+`/api/state` 探测三项能力并展示：
+- 域名读取：`domains.list()` 是否成功
+- 模板读取：`templates.list()` 是否成功
+- 发件：是否有 `verified` 域名（官方规则：域名 verified 才能发件）
 
 ## 6. 模板系统
 
-模板位于 `assets/templates/`，是带占位符的 HTML 文件。占位符约定：
+`assets/templates/` 下的 HTML 文件是邮件模板，占位符：
 
 | 占位符 | 含义 |
 |--------|------|
-| `{{subject}}` | 邮件主题（用于 `<title>`） |
-| `{{date}}` | 邮件日期（可选） |
-| `{{content}}` | Markdown 渲染后的正文 HTML |
-| `{{signatureBlock}}` | 署名区 HTML（由 `buildSignatureBlock` 生成） |
+| `{{subject}}` | 主题（`<title>`） |
+| `{{date}}` | 日期 |
+| `{{content}}` | 正文 HTML |
+| `{{signatureBlock}}` | 署名区 |
 
-新增模板只需加一个 `.html` 文件，front matter 用 `template: <文件名>` 引用。脚本对模板的视觉风格无感知——它只负责填充这 5 个占位符，模板长得什么样完全由 HTML/CSS 决定。
+前端 `template` 字段选择本地模板；`templateId` 字段使用 Resend 托管模板（二者互斥）。
 
 ## 7. 环境变量
 
-`.env` 只存一个值：
-
 ```
-RESEND_API_KEY=re_xxxx
+RESEND_API_KEY=re_xxx       # 唯一必填
+HOST=127.0.0.1             # 可选，访问模式（默认本地）
+ACCESS_TOKEN=xxx           # 可选，局域网访问令牌
+PORT=3000                  # 可选，端口
 ```
-
-脚本启动时检测 `.env` 是否存在，不存在则报错退出。`dotenv.config()` 把 key 注入 `process.env.RESEND_API_KEY`，发送前校验是否为占位符 `re_xxx`。
-
----
-
-## 附：模块与函数索引
-
-代码已按职责拆分到 `lib/` 目录：
-
-| 模块 | 导出 | 职责 |
-|------|------|------|
-| `lib/config.js` | `ROOT` / `loadEnv` / `parseArgs` / `printHelp` | 路径常量、环境变量加载、参数解析 |
-| `lib/markdown.js` | `parseMarkdown` / `renderMarkdown` | front matter 解析、Markdown→HTML |
-| `lib/template.js` | `listTemplates` / `getTemplate` / `fillTemplate` / `buildSignatureBlock` | 模板列表、缓存读取、占位符填充、署名块 |
-| `lib/recipients.js` | `toArray` / `readRecipientsFile` / `collectRecipients` | 收件人数组化、列表文件、合并去重 |
-| `lib/mailer.js` | `normalizeTags` / `buildFromHeader` / `sendEmails` | tags 规范化、from 构造、逐一/群发 |
-| `bin/send-email.js` | `main` / `sendOne` / `collectMdFiles` / `today` | 入口、单封编排、文件收集、日期 |

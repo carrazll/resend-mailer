@@ -1,8 +1,8 @@
 {
   "name": "resend-mailer",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "用 Markdown（含 YAML front matter）通过 Resend 发送个人邮件，支持多模板、批量发送与收件人列表",
+  "description": "用 Markdown（含 YAML front matter）通过 Resend 发送邮件，提供命令行与 Web 可视化界面，支持本地/网络双模式",
   "license": "MIT",
   "author": "resend-mailer contributors",
   "keywords": [
@@ -10,7 +10,10 @@
     "email",
     "markdown",
     "mailer",
-    "cli"
+    "cli",
+    "web",
+    "local-mode",
+    "network-mode"
   ],
   "bin": {
     "send-email": "./bin/send-email.js"
@@ -18,17 +21,21 @@
   "scripts": {
     "send": "node bin/send-email.js",
     "preview": "node bin/send-email.js --preview",
-    "group": "node bin/send-email.js --group",
+    "batch": "node bin/send-email.js --batch",
     "templates": "node bin/send-email.js --templates",
-    "usage": "node bin/send-email.js --help"
+    "usage": "node bin/send-email.js --help",
+    "serve": "node server.js",
+    "serve:local": "LOCAL_MODE=true node server.js",
+    "serve:network": "LOCAL_MODE=false node server.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
+    "express": "^4.22.2",
     "gray-matter": "^4.0.3",
     "marked": "^12.0.2",
-    "resend": "^4.0.0"
+    "resend": "^6.20.0"
   }
 }

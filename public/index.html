@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>resend-mailer 控制台</title>
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --panel: #ffffff;
+      --border: #e6e8ec;
+      --text: #26282f;
+      --muted: #8a8f9c;
+      --primary: #1c2c4f;
+      --primary-2: #2b4a7d;
+      --ok: #1a7f4b;
+      --err: #c0392b;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+    }
+    button:hover { border-color: #c9ccd4; }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.primary:hover { background: var(--primary-2); }
+    button.danger { color: var(--err); border-color: #f0c4bf; }
+    button.small { padding: 4px 8px; font-size: 12px; }
+    input, textarea, select {
+      font-family: inherit;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      width: 100%;
+      background: #fff;
+      color: var(--text);
+    }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--primary-2); }
+    textarea { resize: vertical; line-height: 1.6; }
+
+    /* 顶部 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topbar h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    .topbar .spacer { flex: 1; }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 20px; }
+    .badge.ok { background: #e6f4ec; color: var(--ok); }
+    .badge.warn { background: #fdf0e7; color: #c05621; }
+
+    /* 主布局 */
+    .layout { display: grid; grid-template-columns: 230px 1fr 1fr; gap: 14px; padding: 14px 18px; }
+    .col { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+    .col-head { padding: 11px 14px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+    .col-body { padding: 12px 14px; overflow-y: auto; flex: 1; }
+
+    /* 邮件列表 */
+    .mail-item {
+      padding: 9px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      margin-bottom: 4px;
+    }
+    .mail-item:hover { background: #f2f4f7; }
+    .mail-item.active { background: #eef2f9; border-color: #d5deef; }
+    .mail-item .subj { font-weight: 500; font-size: 13px; }
+    .mail-item .meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* 表单 */
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .checks { display: flex; gap: 16px; align-items: center; }
+    .checks label { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text); }
+    .checks input { width: auto; }
+
+    /* 预览 */
+    .preview-frame {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fafbfc;
+      min-height: 300px;
+      max-height: 70vh;
+      overflow: auto;
+    }
+    .preview-frame iframe { width: 100%; height: 560px; border: 0; }
+
+    /* 结果 */
+    .result { font-size: 12.5px; line-height: 1.6; }
+    .result .ok { color: var(--ok); }
+    .result .err { color: var(--err); }
+
+    /* 弹窗 */
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(20,24,32,.4);
+      display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal { background: #fff; border-radius: 12px; width: 520px; max-width: 100%; max-height: 86vh; overflow: auto; }
+    .modal-head { padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 16px 18px; }
+
+    /* 移动端 */
+    .mobile-tabs { display: none; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .mobile-tabs {
+        display: flex;
+        gap: 6px;
+        padding: 8px 18px 0;
+        position: sticky;
+        top: 56px;
+        background: var(--bg);
+        z-index: 9;
+      }
+      .mobile-tabs button { flex: 1; }
+      .mobile-tabs button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+      .col.pane-list, .col.pane-edit, .col.pane-preview { display: none; }
+      .col.pane-list.on, .col.pane-edit.on, .col.pane-preview.on { display: flex; }
+      .topbar { flex-wrap: wrap; }
+    }
+
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+
+    /* 防止 Vue 挂载前模板闪烁 */
+    [v-cloak] { display: none; }
+
+    /* 加载过渡 */
+    .loading-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 255, 255, .82);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 300;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .loading-spinner {
+      width: 30px;
+      height: 30px;
+      border: 3px solid #e2e5ea;
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* toast 通知 */
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #26282f;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      z-index: 200;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+      max-width: 80vw;
+    }
+    .toast.ok { background: #1a7f4b; }
+    .toast.err { background: #c0392b; }
+    .toast.warn { background: #c05621; }
+  </style>
+</head>
+<body>
+  <div id="app" v-cloak>
+    <!-- 加载过渡 -->
+    <div class="loading-mask" v-if="loading">
+      <div class="loading-spinner"></div>
+      <div>{{ loadingText }}</div>
+    </div>
+
+    <!-- 顶部 -->
+    <div class="topbar">
+      <h1>resend-mailer</h1>
+      <span class="badge" :class="state.apiKeyOk ? 'ok' : 'warn'">
+        {{ state.apiKeyOk ? 'API 已配置' : 'API 未配置' }}
+      </span>
+      <span class="badge" :class="mode.LOCAL_MODE ? 'ok' : 'warn'">
+        {{ mode.LOCAL_MODE ? '本地模式' : '网络模式' }}
+      </span>
+      <div class="spacer"></div>
+      <button @click="save">保存</button>
+      <button @click="doPreview" class="primary">预览</button>
+      <button @click="openTools">工具</button>
+      <button @click="doLogout" v-if="!mode.LOCAL_MODE && hasAuth" class="danger">退出登录</button>
+    </div>
+
+    <!-- 移动端 tab -->
+    <div class="mobile-tabs">
+      <button :class="{on: tab==='list'}" @click="tab='list'">邮件</button>
+      <button :class="{on: tab==='edit'}" @click="tab='edit'">编辑</button>
+      <button :class="{on: tab==='preview'}" @click="tab='preview'">预览</button>
+    </div>
+
+    <div class="layout">
+      <!-- 邮件列表 -->
+      <div class="col pane-list" :class="{on: tab==='list'}">
+        <div class="col-head">
+          邮件（{{ state.emails.length }}）
+          <button class="small" @click="newEmail" style="margin-left:auto">新建</button>
+        </div>
+        <div class="col-body">
+          <div v-for="e in state.emails" :key="e.name" class="mail-item" :class="{active: current.name===e.name}" @click="loadEmail(e.name)">
+            <div class="subj">{{ e.subject }}</div>
+            <div class="meta">{{ e.name }}<span v-if="!e.send"> · 已停发</span></div>
+          </div>
+          <div v-if="!state.emails.length" class="muted">暂无邮件，点「新建」创建</div>
+        </div>
+      </div>
+
+      <!-- 编辑器 -->
+      <div class="col pane-edit" :class="{on: tab==='edit'}">
+        <div class="col-head">
+          编辑 — {{ current.name || '未选择' }}
+          <button class="small" @click="del" style="margin-left:auto" :disabled="!current.name">删除</button>
+        </div>
+        <div class="col-body">
+          <div v-if="!current.name" class="muted">从左侧选择一封邮件，或点「新建」</div>
+          <template v-else>
+            <div class="field">
+              <label>收件人 to（明发，多个用逗号分隔）</label>
+              <input v-model="fields.to" placeholder="a@x.com, b@y.com">
+            </div>
+            <div class="field-row">
+              <div class="field"><label>抄送 cc</label><input v-model="fields.cc" placeholder="可选"></div>
+              <div class="field"><label>密送 bcc（专业群发，互不可见）</label><input v-model="fields.bcc" placeholder="多个用逗号分隔"></div>
+            </div>
+            <div class="field"><label>收件人列表文件 recipientsFile（可选，合并至密送）</label><input v-model="fields.recipientsFile" placeholder="如 recipients.txt"></div>
+            <div class="field-row">
+              <div class="field"><label>主题 subject</label><input v-model="fields.subject"></div>
+              <div class="field"><label>发件邮箱 from</label><input v-model="fields.from"></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>发件人 fromName</label><input v-model="fields.fromName"></div>
+              <div class="field"><label>模板 template</label>
+                <select v-model="fields.template">
+                  <option v-for="t in state.templates" :key="t" :value="t">{{ t }}</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>托管模板 templateId（可选，用 Resend 服务器模板）</label>
+                <select v-model="fields.templateId">
+                  <option value="">不使用托管模板</option>
+                  <option v-for="t in state.hostedTemplates" :key="t.id" :value="t.id">{{ t.name }}</option>
+                </select>
+                <div v-if="!state.hostedTemplates.length" class="muted" style="margin-top:4px; font-size:11px">当前账号暂无托管模板（可在 Resend Dashboard 创建并发布）</div>
+              </div>
+              <div class="field"><label>模板变量 variables（JSON，可选）</label><input v-model="fields.variables" placeholder='{"PRODUCT":"商品A"}'></div>
+            </div>
+            <div class="field"><label>署名 signatureName</label><input v-model="fields.signatureName"></div>
+            <div class="field-row">
+              <div class="field"><label>署名头衔 signatureTitle</label><input v-model="fields.signatureTitle"></div>
+              <div class="field"><label>署名网站 signatureUrl</label><input v-model="fields.signatureUrl"></div>
+            </div>
+            <div class="field"><label>署名联系 signatureContact</label><input v-model="fields.signatureContact"></div>
+
+            <div class="checks">
+              <label><input type="checkbox" v-model="fields.send"> 发送 send</label>
+            </div>
+
+            <div class="field-row" style="margin-top:10px">
+              <div class="field"><label>幂等 key（可选）</label><input v-model="fields.key" placeholder="自动生成"></div>
+              <div class="field"><label>定时 scheduledAt（可选）</label><input v-model="fields.scheduledAt" placeholder="2026-08-16T09:00:00Z"></div>
+            </div>
+            <div class="field"><label>标签 tags（可选，逗号分隔）</label><input v-model="fields.tags"></div>
+
+            <div class="field"><label>回复地址 replyTo（可选）</label><input v-model="fields.replyTo"></div>
+            <div class="field"><label>附件 attachments（JSON，可选）</label><input v-model="fields.attachments" placeholder='[{"path":"./files/a.pdf","filename":"a.pdf"}]'></div>
+            <div class="field"><label>自定义邮件头 headers（JSON，可选）</label><input v-model="fields.headers" placeholder='{"X-Entity-Ref-ID":"123"}'></div>
+
+            <div class="field">
+              <label>正文（Markdown）</label>
+              <textarea v-model="body" rows="12" placeholder="你好，&#10;&#10;……"></textarea>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- 预览 / 发送 -->
+      <div class="col pane-preview" :class="{on: tab==='preview'}">
+        <div class="col-head">
+          预览与发送
+          <div style="margin-left:auto; display:flex; gap:6px">
+            <button class="small primary" @click="doSend">发送</button>
+            <button class="small" @click="doBatch">批量发送</button>
+          </div>
+        </div>
+        <div class="col-body">
+          <div class="field"><label>覆盖收件人（可选，测试用）</label><input v-model="overrideTo" placeholder="留空则用 front matter 的 to"></div>
+          <div class="preview-frame">
+            <iframe v-if="previewHtml" :srcdoc="previewHtml" sandbox=""></iframe>
+            <div v-else class="muted" style="padding:20px; text-align:center">点上方「预览」查看渲染效果</div>
+          </div>
+          <div class="result" style="margin-top:12px" v-if="result">
+            <div v-for="(r,i) in result" :key="i" style="margin-bottom:10px; padding:8px 10px; background:#f8f9fa; border-radius:8px">
+              <div :class="(r.errorName || r.errorMessage) ? 'err' : 'ok'" style="font-weight:600">{{ r.name }}</div>
+              <div v-if="r.skipped" class="muted" style="margin-top:4px">已跳过：{{ r.reason }}</div>
+              <div v-else-if="r.errorName || r.errorMessage" class="err" style="margin-top:4px">
+                状态码: {{ r.statusCode ?? 'N/A' }} | {{ r.errorName }}{{ r.errorMessage ? '：' + r.errorMessage : '' }}
+              </div>
+              <div v-else-if="r.id" style="margin-top:4px">
+                <div class="ok">邮件ID: {{ r.id }}</div>
+                <div class="muted" style="font-size:12px">主题: {{ r.subject }}<span v-if="r.to"> · 收件人: {{ r.to.join(', ') }}</span><span v-if="r.idempotencyKey"> · 幂等key: {{ r.idempotencyKey }}</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 工具弹窗 -->
+    <div class="modal-mask" v-if="toolsOpen" @click.self="toolsOpen=false">
+      <div class="modal">
+        <div class="modal-head">
+          <span>工具</span>
+          <button class="small" @click="toolsOpen=false">关闭</button>
+        </div>
+        <div class="modal-body">
+          <div style="margin-bottom:14px; padding:10px 12px; background:#fdf0e7; border:1px solid #f6c8a8; border-radius:8px; color:#c05621; font-size:13px" v-if="!state.apiKeyOk">
+            API Key 未配置（.env 中是占位符）。请在 .env 填入真实 Key 并重启服务（Ctrl+C 后重新 pnpm serve），域名列表与托管模板才能加载。
+          </div>
+          <div v-if="state.apiKeyOk && state.capabilities" style="margin-bottom:14px; padding:10px 12px; background:#f2f7f2; border:1px solid #cfe3cf; border-radius:8px; font-size:13px">
+            API 能力：发件 {{ state.capabilities.sendable ? '可用' : '不可用' }} · 域名读取 {{ state.capabilities.domainsReadable ? '可用' : '无权限' }} · 模板读取 {{ state.capabilities.templatesReadable ? '可用' : '无权限' }}
+          </div>
+
+          <div class="field-row">
+            <div class="field"><label>查询邮件 ID</label><input v-model="statusId" placeholder="email id"></div>
+            <div class="field" style="display:flex; align-items:flex-end"><button @click="queryStatus">查询</button></div>
+          </div>
+          <pre v-if="statusResult" class="mono" style="font-size:11px; background:#f7f8fa; padding:10px; border-radius:8px; overflow:auto">{{ statusResult }}</pre>
+
+          <div class="field-row" style="margin-top:12px">
+            <div class="field"><label>取消定时邮件 ID</label><input v-model="cancelId" placeholder="email id"></div>
+            <div class="field" style="display:flex; align-items:flex-end"><button @click="doCancel">取消</button></div>
+          </div>
+
+          <div class="field" style="margin-top:12px"><label>统计（Metrics，beta）</label>
+            <div class="field-row">
+              <input v-model="mStart" placeholder="开始日期 2026-07-01">
+              <input v-model="mEnd" placeholder="结束日期 2026-07-08">
+            </div>
+            <button @click="doMetrics" style="margin-top:8px">获取统计</button>
+          </div>
+          <pre v-if="metricsResult" class="mono" style="font-size:11px; background:#f7f8fa; padding:10px; border-radius:8px; overflow:auto">{{ metricsResult }}</pre>
+
+          <div class="field" style="margin-top:16px">
+            <label>追踪配置（域名级，配置一次全局生效）</label>
+            <div class="field-row">
+              <select v-model="trackDomain">
+                <option value="">选择域名…</option>
+                <option v-for="d in domains" :key="d.id" :value="d.id">{{ d.name }}（{{ statusText(d.status) }}）</option>
+              </select>
+              <input v-model="trackSubdomain" placeholder="追踪子域名，如 email" :disabled="!!currentDomain?.tracking_subdomain">
+            </div>
+            <div v-if="!domains.length" class="muted" style="margin-top:4px; font-size:11px">暂无已验证域名（可在 Resend Dashboard 添加并验证，或检查 API Key 是否有域名读取权限）</div>
+            <div v-if="currentDomain" class="muted" style="margin-top:6px; font-size:12px">
+              打开追踪: {{ currentDomain.open_tracking ? '已开启' : '关闭' }} · 点击追踪: {{ currentDomain.click_tracking ? '已开启' : '关闭' }}
+              <span v-if="currentDomain.tracking_subdomain" style="color:#c05621"> · 追踪子域名已配置: {{ currentDomain.tracking_subdomain }}（输入框已禁用，直接保存开关即可）</span>
+            </div>
+            <button class="small" @click="loadDomains" type="button" style="margin-top:6px">刷新域名列表</button>
+            <div class="checks" style="margin-top:8px">
+              <label><input type="checkbox" v-model="trackOpen"> 打开追踪</label>
+              <label><input type="checkbox" v-model="trackClick"> 点击追踪</label>
+            </div>
+            <button @click="doTracking" style="margin-top:8px" class="primary">保存追踪配置</button>
+          </div>
+          <div class="muted" style="margin-top:10px; font-size:12px" v-if="toolNote">{{ toolNote }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 登录弹窗（局域网访问令牌） -->
+    <div class="modal-mask" v-if="needAuth && !mode.LOCAL_MODE">
+      <div class="modal" style="width:360px">
+        <div class="modal-head">
+          <span>需要登录</span>
+          <span v-if="authError" style="color: var(--err); font-size: 12px;">{{ authError }}</span>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label>访问令牌（至少8位，仅含字母和数字）</label>
+            <input v-model="loginToken" type="password" placeholder="输入 .env 中的 ACCESS_TOKEN">
+            <div class="muted" style="font-size: 11px; margin-top: 4px;">
+              提示：令牌必须至少8位，仅包含字母和数字，确保安全性
+            </div>
+          </div>
+          <button class="primary" @click="doLogin" style="margin-top:10px; width:100%">登录</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- toast 通知 -->
+    <div class="toast" :class="toastType" v-if="toastMsg">{{ toastMsg }}</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script>window.Vue || document.write('<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"><\/script>')</script>
+  <script src="./app.js"></script>
+</body>
+</html>
