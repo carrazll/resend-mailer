@@ -134,6 +134,7 @@ createApp({
       try {
         const res = await fetch(path, {
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin', // 同源请求携带/接收 Cookie（登录鉴权依赖）
           ...opts,
           body: opts.body ? JSON.stringify(opts.body) : undefined,
         });
@@ -189,6 +190,7 @@ createApp({
       const r = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ token: loginToken.value }),
       });
       
@@ -220,6 +222,7 @@ createApp({
         const r = await fetch('/api/logout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
         });
         
         if (r.ok) {
@@ -306,10 +309,15 @@ createApp({
     async function newEmail() {
       const name = window.prompt('邮件文件名（以 .md 结尾）', 'draft.md');
       if (!name) return;
+      // 前端预校验文件名，与后端 validateFilename 规则一致
+      if (!/^[a-zA-Z0-9_.-]+\.md$/.test(name.trim())) {
+        toast('文件名格式不正确：需以 .md 结尾，且只包含字母、数字、下划线、连字符和点', 'err');
+        return;
+      }
       Object.keys(fields).forEach((k) => delete fields[k]);
       Object.assign(fields, defaultFields());
       body.value = '';
-      current.name = name;
+      current.name = name.trim();
       previewHtml.value = '';
       result.value = null;
       const r = await save();

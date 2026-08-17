@@ -1,6 +1,6 @@
 {
   "name": "resend-mailer",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "type": "module",
   "description": "用 Markdown（含 YAML front matter）通过 Resend 发送邮件，提供命令行与 Web 可视化界面，支持本地/网络双模式",
   "license": "MIT",
@@ -26,7 +26,8 @@
     "usage": "node bin/send-email.js --help",
     "serve": "node server.js",
     "serve:local": "LOCAL_MODE=true node server.js",
-    "serve:network": "LOCAL_MODE=false node server.js"
+    "serve:network": "LOCAL_MODE=false node server.js",
+    "test": "node --test \"test/*.test.js\""
   },
   "engines": {
     "node": ">=20"

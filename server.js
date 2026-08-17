@@ -28,8 +28,10 @@ loadEnv();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const HOST = process.env.HOST || '127.0.0.1';        // 默认仅本机；局域网设 0.0.0.0
 const LOCAL_MODE = process.env.LOCAL_MODE !== 'false'; // 默认本地模式
+// 监听地址：本地模式默认仅本机（127.0.0.1）；网络模式默认监听全部接口（0.0.0.0，局域网可访问）
+// 两种模式下都可用 HOST 环境变量显式覆盖
+const HOST = process.env.HOST || (LOCAL_MODE ? '127.0.0.1' : '0.0.0.0');
 const ACCESS_TOKEN = process.env.ACCESS_TOKEN;       // 局域网模式访问令牌
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 
@@ -57,14 +59,15 @@ if (!LOCAL_MODE && !ACCESS_TOKEN) {
   console.log(`[INFO] 请在 .env 中设置 ACCESS_TOKEN=${currentToken} 以避免每次重启都变化`);
 }
 
-// 安全配置
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'Strict',
-  maxAge: 86400,
-  path: '/'
-};
+// 生成规范 Set-Cookie 头（布尔属性不带值，属性名遵循 RFC：Max-Age/Path/SameSite）
+const COOKIE_SECURE = process.env.NODE_ENV === 'production';
+const COOKIE_MAX_AGE = 86400;
+function authCookie(token, maxAge = COOKIE_MAX_AGE) {
+  const parts = [`auth=${encodeURIComponent(token)}`, 'Path=/', 'HttpOnly'];
+  if (COOKIE_SECURE) parts.push('Secure');
+  parts.push('SameSite=Strict', `Max-Age=${maxAge}`);
+  return parts.join('; ');
+}
 
 console.log(`[INFO] 运行模式: ${LOCAL_MODE ? '本地模式（无需登录）' : '网络模式（需要登录）'}`);
 if (!LOCAL_MODE) {
@@ -199,7 +202,7 @@ app.post('/api/login', (req, res) => {
   }
   
   if (token === currentToken) {
-    res.setHeader('Set-Cookie', `auth=${encodeURIComponent(token)}; ${Object.entries(COOKIE_OPTIONS).map(([k, v]) => `${k}=${v}`).join('; ')}`);
+    res.setHeader('Set-Cookie', authCookie(token));
     return res.json({ ok: true });
   }
   
@@ -210,10 +213,7 @@ app.post('/api/login', (req, res) => {
  * 退出登录接口
  */
 app.post('/api/logout', (req, res) => {
-  res.setHeader('Set-Cookie', `auth=; ${Object.entries({
-    ...COOKIE_OPTIONS,
-    maxAge: 0
-  }).map(([k, v]) => `${k}=${v}`).join('; ')}`);
+  res.setHeader('Set-Cookie', authCookie('', 0));
   res.json({ ok: true });
 });
 
@@ -630,5 +630,8 @@ app.listen(PORT, HOST, () => {
   
   console.log(`[SERVER] 已启动: http://${HOST}:${PORT}  ${mode}${auth}${security}`);
   if (tokenInfo) console.log(`[TOKEN] ${tokenInfo}`);
-  console.log(`[SECURITY] Cookie: ${Object.entries(COOKIE_OPTIONS).map(([k, v]) => `${k}=${v}`).join(', ')}`);
+  if (!LOCAL_MODE && HOST === '0.0.0.0') {
+    console.log('[LAN] 监听全部接口，局域网设备请使用本机局域网 IP 访问（如 http://192.168.x.x:' + PORT + '）');
+  }
+  console.log(`[SECURITY] Cookie: HttpOnly, SameSite=Strict${COOKIE_SECURE ? ', Secure' : ''}, Max-Age=${COOKIE_MAX_AGE}`);
 });

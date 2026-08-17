@@ -2,6 +2,29 @@
 
 本项目采用 [语义化版本](https://semver.org/lang/zh-CN/)。所有重要变更都会记录在此文件中。
 
+## v2.0.2（2026-08-17）
+
+**修复网络模式登录 Cookie 写入问题：**
+- 根因：`Set-Cookie` 属性拼接不规范——布尔属性带值（`httpOnly=true`、`secure=false`）、属性名错误（`maxAge` 应为 `Max-Age`），严格浏览器会拒绝或忽略这些属性，导致 Cookie 不写入或属性失效（HttpOnly 失效、会话期丢失）
+- 修复：`authCookie()` 生成规范 `Set-Cookie`（`Path=/; HttpOnly; SameSite=Strict; Max-Age=86400`，布尔属性不带值，HTTPS 下附加 `Secure`），登录/退出统一使用；启动日志同步
+- 前端请求统一显式 `credentials: 'same-origin'`（`api()` 封装及登录/退出请求），保证同源 Cookie 收发
+
+**验证：** 网络模式下登录响应返回规范 `Set-Cookie`；带 Cookie 访问 `/api/state` 返回 200；浏览器 E2E：登录后 Cookie 写入（HttpOnly + Max-Age 生效）、邮件列表加载、退出后 Cookie 清除；测试 10/10 通过。
+
+## v2.0.1（2026-08-17）
+
+**安全加固：**
+- 模板 HTML 转义：subject、署名（姓名/头衔/URL/联系方式）等纯文本字段插入模板前转义，防止破坏 HTML 结构或属性注入（`htmlEscape`）
+- `.gitignore` 忽略 `.env`（防止 API Key 提交到仓库）；新增 `.env.example` 配置模板，README 更新为 `cp .env.example .env` 流程
+
+**功能细节：**
+- `scripts/enable-tracking.js` 输出实际追踪状态（`--open=false` 时正确显示「已关闭」而非「保持原状」）
+- Web 界面：登录框支持回车提交；新建邮件文件名前端预校验（与后端规则一致）
+
+**测试与文档：**
+- 新增冒烟测试 `test/smoke.test.js`（`pnpm test`，10 个用例）：front matter 解析、邮件构建（bcc 合并/幂等 key/缺字段错误/send 开关）、Key 格式校验、模板转义、署名转义、收件人合并
+- `docs/architecture.md`、`docs/security.md` 同步 HOST 监听地址随模式自动切换的说明
+
 ## v2.0.0（2026-08-17）
 
 ### 功能特性
@@ -43,6 +66,7 @@
 **其他：**
 - 修复 `scripts/enable-tracking.js --list` 崩溃（遍历非数组对象、字段名错误）；追踪开关支持关闭（`--open=false` / 前端取消勾选）
 - 清理 `lib/config.js` 未使用的 `getMode()` 死代码
+- 监听地址随模式自动切换：本地模式默认 `127.0.0.1`（仅本机），网络模式默认 `0.0.0.0`（全部接口，局域网可访问）；两种模式均可用 `HOST` 显式覆盖
 
 ### 兼容性
 

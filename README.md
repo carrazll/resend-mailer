@@ -40,10 +40,11 @@ pnpm install
 
 ## 配置
 
-项目已内置 `.env` 文件，仅需填入 API Key：
+复制环境变量模板并填入 API Key（`.env` 已被 gitignore，不会提交到仓库）：
 
 ```bash
-# .env
+cp .env.example .env
+# 编辑 .env
 RESEND_API_KEY=re_你的key
 ```
 
@@ -75,10 +76,12 @@ ACCESS_TOKEN=你的令牌   # 设置访问令牌（至少8位，仅字母数字�
 
 **访问模式说明**：
 
-| 模式 | 配置 | 安全性 | 适用场景 |
-|------|------|--------|----------|
-| 本地模式 | `LOCAL_MODE=true`（默认） | 无需认证 | 个人开发、测试 |
-| 网络模式 | `LOCAL_MODE=false` + `ACCESS_TOKEN` | 需要令牌登录 | 局域网团队共享 |
+| 模式 | 配置 | 监听地址 | 安全性 | 适用场景 |
+|------|------|---------|--------|----------|
+| 本地模式 | `LOCAL_MODE=true`（默认） | `127.0.0.1`（仅本机） | 无需认证 | 个人开发、测试 |
+| 网络模式 | `LOCAL_MODE=false` + `ACCESS_TOKEN` | `0.0.0.0`（全部接口） | 需要令牌登录 | 局域网团队共享 |
+
+监听地址随模式自动切换：本地模式仅本机可访问，网络模式默认监听全部接口（局域网设备可访问）。两种模式下都可用 `HOST` 环境变量显式覆盖，例如网络模式只想本机访问时设 `HOST=127.0.0.1`。
 
 **网络模式令牌规则**：
 - 令牌必须至少8位，仅包含字母和数字
@@ -337,6 +340,7 @@ node bin/send-email.js --metrics [--start 日期] [--end 日期]   # 发送统�
 # 其他
 pnpm templates                   # 列出模板
 pnpm usage                       # 查看用法（pnpm help 为内置命令，故用 usage）
+pnpm test                        # 运行冒烟测试（无需 API Key）
 
 # 传参示例
 pnpm send -- content/a.md                    # 发送指定文件

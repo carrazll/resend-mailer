@@ -98,8 +98,8 @@ if (error) {
 
 console.log('追踪配置已更新:');
 console.log(`  域名 ID: ${data.id}`);
-console.log(`  打开追踪: ${update.openTracking ? '已开启' : '保持原状'}`);
-console.log(`  点击追踪: ${update.clickTracking ? '已开启' : '保持原状'}`);
+console.log(`  打开追踪: ${openTracking === undefined ? '未修改' : (openTracking ? '已开启' : '已关闭')}`);
+console.log(`  点击追踪: ${clickTracking === undefined ? '未修改' : (clickTracking ? '已开启' : '已关闭')}`);
 if (update.trackingSubdomain) console.log(`  追踪子域名: ${update.trackingSubdomain}`);
 console.log('\n注意: 自定义追踪子域名需已验证 DNS 记录（CNAME，可能还需 CAA）。');
 console.log('启用后，邮件中的链接将使用你的追踪子域名。');

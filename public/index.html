@@ -414,7 +414,7 @@
         <div class="modal-body">
           <div class="field">
             <label>访问令牌（至少8位，仅含字母和数字）</label>
-            <input v-model="loginToken" type="password" placeholder="输入 .env 中的 ACCESS_TOKEN">
+            <input v-model="loginToken" type="password" placeholder="输入 .env 中的 ACCESS_TOKEN" @keyup.enter="doLogin">
             <div class="muted" style="font-size: 11px; margin-top: 4px;">
               提示：令牌必须至少8位，仅包含字母和数字，确保安全性
             </div>

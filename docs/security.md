@@ -99,7 +99,7 @@ ACCESS_TOKEN=your_secure_token_here
 RESEND_API_KEY=your_resend_api_key
 
 # 开发环境可选
-HOST=127.0.0.1
+HOST=127.0.0.1             # 可选，覆盖监听地址（默认随模式自动切换：本地 127.0.0.1 / 网络 0.0.0.0）
 PORT=3000
 ```
 
