@@ -1,6 +1,6 @@
 {
   "name": "resend-mailer",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "type": "module",
   "description": "用 Markdown（含 YAML front matter）通过 Resend 发送邮件，提供命令行与 Web 可视化界面，支持本地/网络双模式",
   "license": "MIT",

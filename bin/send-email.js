@@ -15,7 +15,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ROOT, CONTENT_DIR, loadEnv, parseArgs, printHelp } from '../lib/config.js';
 import { listTemplates } from '../lib/template.js';
-import { sendEmail, sendBatch } from '../lib/mailer.js';
+import { sendEmail, sendBatch, isValidApiKey } from '../lib/mailer.js';
 import { buildEmail } from '../lib/builder.js';
 import { Resend } from 'resend';
 
@@ -212,8 +212,8 @@ async function main() {
 
   // 以下命令需要真实 API key
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey || /^re_x+$/.test(apiKey)) {
-    console.error('[ERROR] RESEND_API_KEY 无效：请在 .env 中填入真实值');
+  if (!isValidApiKey(apiKey) || /^re_x+$/.test(apiKey)) {
+    console.error('[ERROR] RESEND_API_KEY 无效：请在 .env 中填入真实值（以 re_ 开头）');
     process.exit(1);
   }
 

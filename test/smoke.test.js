@@ -94,3 +94,8 @@ test('toArray 与 collectRecipients 收件人合并', () => {
   assert.deepEqual(toArray('a@x.com, b@y.com'), ['a@x.com', 'b@y.com']);
   assert.deepEqual(toArray(''), []);
 });
+
+test('readRecipientsFile 路径穿越防护', async () => {
+  const { readRecipientsFile } = await import('../lib/recipients.js');
+  await assert.rejects(() => readRecipientsFile('../etc/passwd'), /越界/);
+});

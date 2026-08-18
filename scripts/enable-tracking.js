@@ -18,6 +18,7 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resend } from 'resend';
+import { isValidApiKey } from '../lib/mailer.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENV_PATH = path.join(ROOT, '.env');
@@ -29,8 +30,8 @@ if (!fsSync.existsSync(ENV_PATH)) {
 dotenv.config({ path: ENV_PATH });
 
 const apiKey = process.env.RESEND_API_KEY;
-if (!apiKey || /^re_x+$/.test(apiKey)) {
-  console.error('[ERROR] RESEND_API_KEY 无效：请在 .env 中填入真实值');
+if (!isValidApiKey(apiKey) || /^re_x+$/.test(apiKey)) {
+  console.error('[ERROR] RESEND_API_KEY 无效：请在 .env 中填入真实值（以 re_ 开头）');
   process.exit(1);
 }
 

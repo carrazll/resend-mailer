@@ -15,6 +15,18 @@ import { sendEmail, sendBatch, isValidApiKey, getResendInstance } from './lib/ma
 import { validateFilename, sanitizeEmailContent } from './lib/validation.js';
 import { buildEmail } from './lib/builder.js';
 import { listEmailFiles, readEmail, writeEmail, deleteEmail } from './lib/storage.js';
+import {
+  generateToken,
+  validateTokenComplexity,
+  safeEqual,
+  createSession,
+  validateSession,
+  destroySession,
+  sessionCookie,
+  isLoginBlocked,
+  recordLoginFailure,
+  clearLoginFailures,
+} from './lib/auth.js';
 import { Resend } from 'resend';
 
 loadEnv();
@@ -38,35 +50,21 @@ const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'publ
 // JSON 请求体解析（登录、保存、预览、发送、追踪等接口均依赖 req.body）
 app.use(express.json());
 
-// ========== 模式配置与 Token 生成 ==========
-/**
- * 生成随机访问令牌
- */
-function generateToken() {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  let token = '';
-  for (let i = 0; i < 16; i++) {
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return token;
-}
+// 安全响应头
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 
-// 如果未设置 ACCESS_TOKEN 且是网络模式，自动生成
+// ========== 网络模式令牌与运行日志 ==========
+// 未设置 ACCESS_TOKEN 时自动生成（会话与限流等安全逻辑见 lib/auth.js）
 let currentToken = ACCESS_TOKEN;
 if (!LOCAL_MODE && !ACCESS_TOKEN) {
   currentToken = generateToken();
   console.log(`[INFO] 自动生成访问令牌: ${currentToken}`);
   console.log(`[INFO] 请在 .env 中设置 ACCESS_TOKEN=${currentToken} 以避免每次重启都变化`);
-}
-
-// 生成规范 Set-Cookie 头（布尔属性不带值，属性名遵循 RFC：Max-Age/Path/SameSite）
-const COOKIE_SECURE = process.env.NODE_ENV === 'production';
-const COOKIE_MAX_AGE = 86400;
-function authCookie(token, maxAge = COOKIE_MAX_AGE) {
-  const parts = [`auth=${encodeURIComponent(token)}`, 'Path=/', 'HttpOnly'];
-  if (COOKIE_SECURE) parts.push('Secure');
-  parts.push('SameSite=Strict', `Max-Age=${maxAge}`);
-  return parts.join('; ');
 }
 
 console.log(`[INFO] 运行模式: ${LOCAL_MODE ? '本地模式（无需登录）' : '网络模式（需要登录）'}`);
@@ -94,17 +92,6 @@ function parseCookies(req) {
 }
 
 /**
- * Token 复杂度校验器
- * @param {string} token - 待校验的 token
- * @returns {boolean} 是否符合安全要求
- */
-function validateTokenComplexity(token) {
-  if (!token || typeof token !== 'string') return false;
-  // 至少 8 位，仅包含字母和数字（与前端校验及 README 说明保持一致）
-  return /^[a-zA-Z0-9]{8,}$/.test(token);
-}
-
-/**
  * API 鉴权中间件
  * @param {object} req - Express 请求对象
  * @param {object} res - Express 响应对象
@@ -117,23 +104,22 @@ function requireAuth(req, res, next) {
   // 本地模式无需鉴权
   if (LOCAL_MODE) return next();
   
-  // 从 Cookie 获取 token
-  const cookieToken = parseCookies(req).auth;
-  if (!cookieToken) {
+  // 从 Cookie 获取会话 ID 并校验（会话由服务端维护，Cookie 不含访问令牌）
+  const sid = parseCookies(req).sid;
+  if (!sid) {
     return res.status(401).json({ 
       error: '需要登录',
       code: 'UNAUTHORIZED'
     });
   }
   
-  // 验证 token
-  if (cookieToken === currentToken) {
+  if (validateSession(sid)) {
     return next();
   }
   
-  return res.status(403).json({ 
-    error: '访问令牌无效',
-    code: 'INVALID_TOKEN'
+  return res.status(401).json({ 
+    error: '会话已过期，请重新登录',
+    code: 'SESSION_EXPIRED'
   });
 }
 
@@ -176,6 +162,20 @@ function sendApiError(res, statusCode, error, code) {
   });
 }
 
+/** 校验 RESEND_API_KEY 是否可用，不可用时返回 false 并写出错误响应 */
+function requireValidApiKey(res) {
+  const key = process.env.RESEND_API_KEY || '';
+  if (!isValidApiKey(key)) {
+    sendApiError(res, 400, 'RESEND_API_KEY 无效，请在 .env 中填入真实值', 'INVALID_API_KEY');
+    return false;
+  }
+  if (/^re_x+$/.test(key)) {
+    sendApiError(res, 400, 'RESEND_API_KEY 仍是占位符（re_xxx…），请在 .env 中填入真实 Key', 'INVALID_API_KEY');
+    return false;
+  }
+  return true;
+}
+
 // ========== 路由 ==========
 /**
  * 模式探测（公开接口，无需鉴权）
@@ -186,34 +186,43 @@ app.get('/api/mode', (req, res) => {
 });
 
 /**
- * 登录接口
+ * 登录接口（网络模式：校验访问令牌，创建服务端会话；Cookie 仅存会话 ID）
  */
 app.post('/api/login', (req, res) => {
   // 本地模式无需登录
   if (LOCAL_MODE) {
     return res.json({ ok: true });
   }
-  
+
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+
+  if (isLoginBlocked(ip)) {
+    return sendApiError(res, 429, '尝试次数过多，请稍后再试', 'RATE_LIMITED');
+  }
+
   const { token } = req.body || {};
-  
-  // 校验 token 复杂度
+
   if (!validateTokenComplexity(token)) {
     return sendApiError(res, 400, '访问令牌格式错误：至少8位，仅包含字母和数字', 'INVALID_TOKEN_FORMAT');
   }
-  
-  if (token === currentToken) {
-    res.setHeader('Set-Cookie', authCookie(token));
+
+  if (safeEqual(token, currentToken)) {
+    clearLoginFailures(ip);
+    const sid = createSession();
+    res.setHeader('Set-Cookie', sessionCookie(sid));
     return res.json({ ok: true });
   }
-  
+
+  recordLoginFailure(ip);
   return sendApiError(res, 401, '访问令牌无效', 'INVALID_TOKEN');
 });
 
 /**
- * 退出登录接口
+ * 退出登录接口：销毁服务端会话并清除 Cookie
  */
 app.post('/api/logout', (req, res) => {
-  res.setHeader('Set-Cookie', authCookie('', 0));
+  destroySession(parseCookies(req).sid);
+  res.setHeader('Set-Cookie', sessionCookie('', 0));
   res.json({ ok: true });
 });
 
@@ -371,12 +380,7 @@ app.post('/api/preview', async (req, res) => {
  */
 app.post('/api/send', async (req, res) => {
   try {
-    if (!isValidApiKey(process.env.RESEND_API_KEY)) {
-      return sendApiError(res, 400, 'RESEND_API_KEY 无效，请在 .env 中填入真实值', 'INVALID_API_KEY');
-    }
-    if (/^re_x+$/.test(process.env.RESEND_API_KEY)) {
-      return sendApiError(res, 400, 'RESEND_API_KEY 仍是占位符（re_xxx…），请在 .env 中填入真实 Key', 'INVALID_API_KEY');
-    }
+    if (!requireValidApiKey(res)) return;
     
     const { names, batch = false, to } = req.body;
     // 仅接受字符串数组；其余情况（缺省/空/非数组）回退为扫描 content/ 目录
@@ -497,6 +501,7 @@ app.get('/api/templates', async (req, res) => {
  */
 app.get('/api/status/:id', async (req, res) => {
   try {
+    if (!requireValidApiKey(res)) return;
     const resend = getResendInstance();
     const { data, error } = await resend.emails.get(req.params.id);
     if (error) {
@@ -513,6 +518,7 @@ app.get('/api/status/:id', async (req, res) => {
  */
 app.post('/api/cancel/:id', async (req, res) => {
   try {
+    if (!requireValidApiKey(res)) return;
     const resend = getResendInstance();
     const { data, error } = await resend.emails.cancel(req.params.id);
     if (error) {
@@ -529,6 +535,7 @@ app.post('/api/cancel/:id', async (req, res) => {
  */
 app.get('/api/metrics', async (req, res) => {
   try {
+    if (!requireValidApiKey(res)) return;
     const url = new URL('https://api.resend.com/emails/metrics');
     if (req.query.start) url.searchParams.set('start_date', req.query.start);
     if (req.query.end) url.searchParams.set('end_date', req.query.end);
@@ -555,6 +562,7 @@ app.get('/api/metrics', async (req, res) => {
  */
 app.get('/api/domains', async (req, res) => {
   try {
+    if (!requireValidApiKey(res)) return;
     const resend = getResendInstance();
     const { data, error } = await resend.domains.list();
     if (error) {
@@ -571,6 +579,7 @@ app.get('/api/domains', async (req, res) => {
  */
 app.get('/api/templates/hosted', async (req, res) => {
   try {
+    if (!requireValidApiKey(res)) return;
     const resend = getResendInstance();
     const { data, error } = await resend.templates.list();
     if (error) {
@@ -587,6 +596,7 @@ app.get('/api/templates/hosted', async (req, res) => {
  */
 app.post('/api/tracking', async (req, res) => {
   try {
+    if (!requireValidApiKey(res)) return;
     const { domainId, openTracking, clickTracking, trackingSubdomain } = req.body;
     if (!domainId) {
       return sendApiError(res, 400, '缺少 domainId', 'MISSING_DOMAIN_ID');
@@ -633,5 +643,5 @@ app.listen(PORT, HOST, () => {
   if (!LOCAL_MODE && HOST === '0.0.0.0') {
     console.log('[LAN] 监听全部接口，局域网设备请使用本机局域网 IP 访问（如 http://192.168.x.x:' + PORT + '）');
   }
-  console.log(`[SECURITY] Cookie: HttpOnly, SameSite=Strict${COOKIE_SECURE ? ', Secure' : ''}, Max-Age=${COOKIE_MAX_AGE}`);
+  console.log(`[SECURITY] Cookie: HttpOnly, SameSite=Strict${process.env.NODE_ENV === 'production' ? ', Secure' : ''}, Max-Age=86400`);
 });
